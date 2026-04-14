@@ -4,17 +4,18 @@ const render = new Poco(screen);
 const W = render.width, H = render.height;
 const CX = W / 2, CY = H / 2;
 
-const LCD_BG   = render.makeColor(200, 210, 195);
+const LCD_BG   = render.makeColor(0xaa, 0xaa, 0xaa);
 const LCD_ON   = render.makeColor(  0,   0,  85);
 const LCD_OFF  = render.makeColor(185, 195, 180);
 
-const fontTop = new render.Font("Gothic-Bold", 24);
 const fontPM  = new render.Font("Gothic-Bold", 18);
+// Digital-7 mono for day names (resource ID 23)
+const fontD7  = new render.Font(23);
 
 // Background bitmap (resource ID 22)
 const bg = new Poco.PebbleBitmap(22);
 
-// Digit sprites (big=1-10, small=11-20)
+// Bitmap digit sprites (big=1-10, small=11-20)
 const bigDigits = [];
 const smallDigits = [];
 for (let i = 0; i < 10; i++) {
@@ -24,27 +25,35 @@ for (let i = 0; i < 10; i++) {
 
 const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-// LCD area coordinates (matching the dark area in the background image)
+// LCD area coordinates
 const LCD_X = 44, LCD_Y = 90;
 const LCD_W = 172, LCD_H = 88;
 
 let blinkOn = true;
 
-function drawColon(x, y, h) {
-	const s = 4;
-	render.fillRectangle(LCD_ON, x, y + Math.floor(h * 0.25), s, s);
-	render.fillRectangle(LCD_ON, x, y + Math.floor(h * 0.6), s, s);
+function drawSmallNumber(numStr, x, y) {
+	// Draws a string of digits using small bitmap sprites, left-aligned
+	const sdw = 13;
+	const sgap = 3;
+	for (let i = 0; i < numStr.length; i++) {
+		const d = parseInt(numStr[i], 10);
+		if (!isNaN(d)) render.drawBitmap(smallDigits[d], x, y);
+		x += sdw + sgap;
+	}
+	return x;
+}
+
+function smallNumberWidth(numStr) {
+	const sdw = 13, sgap = 3;
+	return numStr.length * (sdw + sgap) - sgap;
 }
 
 function draw() {
 	render.begin();
 	const now = new Date();
 
-	// Background image (all static elements)
-	render.drawBitmap(bg, 0, 0);
-
-	// Fill LCD area
-	render.drawRoundRect(LCD_X, LCD_Y, LCD_W, LCD_H, LCD_BG, 4, 15);
+	// Fill a larger LCD area first; background bitmap will mask it with rounded window
+	render.fillRectangle(LCD_BG, LCD_X - 6, LCD_Y - 6, LCD_W + 12, LCD_H + 12);
 
 	const h = now.getHours();
 	const m = now.getMinutes();
@@ -58,56 +67,64 @@ function draw() {
 	const lx = LCD_X + pad;
 	const rx = LCD_X + LCD_W - pad;
 
-	// Top row: AM/PM, day, date
+	// Top row: AM/PM (system font), day (Digital-7), date (small bitmaps)
 	const pmText = isPM ? "PM" : "AM";
 	render.drawText(pmText, fontPM, LCD_ON, lx + 2, LCD_Y + 4);
 
-	const dayW = render.getTextWidth(dayName, fontTop);
-	render.drawText(dayName, fontTop, LCD_ON, CX - dayW / 2, LCD_Y + 2);
+	const dayW = render.getTextWidth(dayName, fontD7);
+	render.drawText(dayName, fontD7, LCD_ON, CX - dayW / 2, LCD_Y + 5);
 
-	const dateStr = String(date).padStart(2, " ");
-	const dateW = render.getTextWidth(dateStr, fontTop);
-	render.drawText(dateStr, fontTop, LCD_ON, rx - dateW - 2, LCD_Y + 2);
+	const dateStr = String(date).padStart(2, "0");
+	const dateW = smallNumberWidth(dateStr);
+	drawSmallNumber(dateStr, rx - dateW, LCD_Y + 6);
 
-	// Main time: bitmap digits
+	// Main time: big bitmap sprites for HH:MM
 	const bw = 26, bh = 44;
-	const sdw = 13, sdh = 22;
-	const bgap = 6;
-	const sgap = 4;
-	const colonW = 10;
+	const bgap = 7;          // gap between big digits (h1-h2, m1-m2)
+	const cgap = 5;          // gap on each side of the colon dot
+	const dotSize = 4;
 
 	const h1 = Math.floor(h12 / 10);
 	const h2 = h12 % 10;
 	const m1 = Math.floor(m / 10);
 	const m2 = m % 10;
-	const s1 = Math.floor(s / 10);
-	const s2 = s % 10;
 
-	const ty = LCD_Y + 34;
+	// Seconds string (small bitmaps)
+	const secStr = String(s).padStart(2, "0");
+	const secW = smallNumberWidth(secStr);
 
 	const h1w = h1 > 0 ? bw + bgap : 0;
-	const totalW = h1w + bw + bgap + colonW + bw + bgap + bw + bgap * 2 + sdw + sgap + sdw;
+	// layout: [h1 bgap] h2 cgap dot cgap m1 bgap m2 bgap sec
+	const totalW = h1w + bw + cgap + dotSize + cgap + bw + bgap + bw + bgap + secW;
 	let cx = CX - totalW / 2;
+	const ty = LCD_Y + 34;
 
+	// Hours
 	if (h1 > 0) {
 		render.drawBitmap(bigDigits[h1], cx, ty);
 		cx += bw + bgap;
 	}
 	render.drawBitmap(bigDigits[h2], cx, ty);
-	cx += bw + bgap;
+	cx += bw + cgap;
 
-	if (blinkOn) drawColon(cx + 2, ty, bh);
-	cx += colonW;
+	// Colon dots at cx (width = dotSize)
+	if (blinkOn) {
+		render.fillRectangle(LCD_ON, cx, ty + 12, dotSize, dotSize);
+		render.fillRectangle(LCD_ON, cx, ty + 28, dotSize, dotSize);
+	}
+	cx += dotSize + cgap;
 
+	// Minutes
 	render.drawBitmap(bigDigits[m1], cx, ty);
 	cx += bw + bgap;
 	render.drawBitmap(bigDigits[m2], cx, ty);
 	cx += bw + bgap;
 
-	const secY = ty + bh - sdh;
-	render.drawBitmap(smallDigits[s1], cx, secY);
-	cx += sdw + sgap;
-	render.drawBitmap(smallDigits[s2], cx, secY);
+	// Seconds (small bitmaps, bottom-aligned with big digits)
+	drawSmallNumber(secStr, cx, ty + bh - 22);
+
+	// Draw background on top — the LCD cutout in the image masks the rectangle edges
+	render.drawBitmap(bg, 0, 0);
 
 	render.end();
 	blinkOn = !blinkOn;
