@@ -71,8 +71,20 @@ function draw() {
 	const pmText = isPM ? "PM" : "AM";
 	render.drawText(pmText, fontPM, LCD_ON, lx + 2, LCD_Y + 4);
 
-	const dayW = render.getTextWidth(dayName, fontD7);
-	render.drawText(dayName, fontD7, LCD_ON, CX - dayW / 2, LCD_Y + 5);
+	const letterGap = 3;
+	const charWidths = [];
+	let dayW = 0;
+	for (let i = 0; i < dayName.length; i++) {
+		const cw = render.getTextWidth(dayName[i], fontD7);
+		charWidths.push(cw);
+		dayW += cw;
+	}
+	dayW += letterGap * (dayName.length - 1);
+	let dx = CX - dayW / 2;
+	for (let i = 0; i < dayName.length; i++) {
+		render.drawText(dayName[i], fontD7, LCD_ON, dx, LCD_Y + 18);
+		dx += charWidths[i] + letterGap;
+	}
 
 	const dateStr = String(date).padStart(2, "0");
 	const dateW = smallNumberWidth(dateStr);
@@ -80,8 +92,8 @@ function draw() {
 
 	// Main time: big bitmap sprites for HH:MM
 	const bw = 26, bh = 44;
-	const bgap = 7;          // gap between big digits (h1-h2, m1-m2)
-	const cgap = 5;          // gap on each side of the colon dot
+	const bgap = 4;          // gap between big digits (h1-h2, m1-m2)
+	const cgap = 3;          // gap on each side of the colon dot
 	const dotSize = 4;
 
 	const h1 = Math.floor(h12 / 10);
@@ -96,7 +108,7 @@ function draw() {
 	const h1w = h1 > 0 ? bw + bgap : 0;
 	// layout: [h1 bgap] h2 cgap dot cgap m1 bgap m2 bgap sec
 	const totalW = h1w + bw + cgap + dotSize + cgap + bw + bgap + bw + bgap + secW;
-	let cx = CX - totalW / 2;
+	let cx = CX - totalW / 2 + 2;
 	const ty = LCD_Y + 34;
 
 	// Hours
@@ -118,7 +130,7 @@ function draw() {
 	render.drawBitmap(bigDigits[m1], cx, ty);
 	cx += bw + bgap;
 	render.drawBitmap(bigDigits[m2], cx, ty);
-	cx += bw + bgap;
+	cx += bw + 4;
 
 	// Seconds (small bitmaps, bottom-aligned with big digits)
 	drawSmallNumber(secStr, cx, ty + bh - 22);

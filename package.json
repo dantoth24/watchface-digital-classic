@@ -45,7 +45,7 @@
         {"type": "bitmap", "name": "DIGIT_S_9", "file": "images/font_S_9.png"},
         {"type": "bitmap", "name": "COLON", "file": "images/comma.png"},
         {"type": "bitmap", "name": "BACKGROUND", "file": "images/background.png"},
-        {"type": "font", "name": "FONT_LCD_28", "file": "fonts/digital7mono.ttf", "characterRegex": "[A-Z]"}
+        {"type": "font", "name": "FONT_LCD_15", "file": "fonts/DSEG14Classic-Regular.ttf", "characterRegex": "[A-Z]"}
       ]
     }
   }
