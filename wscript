@@ -3,6 +3,7 @@
 #
 # Feel free to customize this to your needs.
 #
+import json
 import os.path
 
 top = '.'
@@ -21,6 +22,10 @@ def configure(ctx):
     Universal configuration: add your change prior to calling ctx.load('pebble_sdk').
     """
     ctx.load('pebble_sdk')
+    with open('package.json') as f:
+        pkg_name = json.load(f).get('name')
+    if pkg_name:
+        ctx.env.BUNDLE_NAME = '{}.pbw'.format(pkg_name)
 
 
 def build(ctx):
