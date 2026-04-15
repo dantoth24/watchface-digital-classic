@@ -5,7 +5,7 @@ const W = render.width, H = render.height;
 const CX = W / 2, CY = H / 2;
 
 const LCD_BG   = render.makeColor(0xaa, 0xaa, 0xaa);
-const LCD_ON   = render.makeColor(  0,   0,  85);
+const LCD_ON   = render.makeColor(  0,   0,   0);
 const LCD_OFF  = render.makeColor(185, 195, 180);
 
 const fontPM  = new render.Font("Gothic-Bold", 18);

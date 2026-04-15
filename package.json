@@ -1,12 +1,12 @@
 {
-  "name": "casio-watchface",
+  "name": "pebble-digital-classic-round",
   "author": "MakeAwesomeHappen",
   "version": "1.0.0",
   "keywords": ["pebble-app"],
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "casio-watchface",
+    "displayName": "Pebble Digital Classic Round",
     "uuid": "c299d259-c036-4ce9-b3e9-7671e50f563f",
     "projectType": "moddable",
     "sdkVersion": "3",
