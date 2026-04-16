@@ -23,8 +23,6 @@ Pebble.addEventListener('appmessage', function (e) {
 });
 
 Pebble.addEventListener('showConfiguration', function () {
-	var m = location.href.match(/[?&]return_to=([^&#]*)/);
-	var returnTo = m ? decodeURIComponent(m[1]) : null;
 	var ps = localStorage.getItem('powerSave') === 'true';
 	var state = encodeURIComponent(JSON.stringify({ powerSave: ps }));
 	var html = [
@@ -47,7 +45,7 @@ Pebble.addEventListener('showConfiguration', function () {
 		'location.href=returnTo?returnTo+d:"pebblejs://close#"+d;}',
 		'</script></body></html>'
 	].join('');
-	Pebble.openURL('data:text/html,' + encodeURIComponent(html) + '#' + state);
+	Pebble.openURL('data:text/html,' + encodeURIComponent(html));
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {
