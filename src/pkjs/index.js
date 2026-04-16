@@ -40,10 +40,14 @@ Pebble.addEventListener('webviewclosed', function (e) {
 	try {
 		var raw = e.response.match(/^\{/) ? e.response : decodeURIComponent(e.response);
 		var settings = JSON.parse(raw);
-		// Clay wraps values as {value: ...} — unwrap them
-		var ps = settings.powerSave;
-		if (ps && typeof ps === 'object') ps = ps.value;
-		ps = !!ps;
+		// Save unwrapped settings for Clay to pre-populate next time
+		var unwrapped = {};
+		Object.keys(settings).forEach(function (k) {
+			var v = settings[k];
+			unwrapped[k] = (v && typeof v === 'object') ? v.value : v;
+		});
+		localStorage.setItem('clay-settings', JSON.stringify(unwrapped));
+		var ps = !!unwrapped.powerSave;
 		localStorage.setItem('powerSave', String(ps));
 		console.log('Sending powerSave=' + ps);
 		moddableProxy.sendAppMessage({ powerSave: ps ? 1 : 0 });
