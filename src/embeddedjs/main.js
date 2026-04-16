@@ -11,6 +11,9 @@ const LCD_OFF  = render.makeColor(185, 195, 180);
 const fontPM  = new render.Font("Gothic-Bold", 18);
 // Digital-7 mono for day names (resource ID 23)
 const fontD7  = new render.Font(23);
+// DSEG14 bold colon for HH:MM (resource ID 24)
+const fontColon = new render.Font(24);
+const colonW = render.getTextWidth(":", fontColon);
 
 // Background bitmap (resource ID 22)
 const bg = new Poco.PebbleBitmap(22);
@@ -55,21 +58,24 @@ function draw() {
 	// Fill a larger LCD area first; background bitmap will mask it with rounded window
 	render.fillRectangle(LCD_BG, LCD_X - 6, LCD_Y - 6, LCD_W + 12, LCD_H + 12);
 
+	const hour12 = watch.hour12;
 	const h = now.getHours();
 	const m = now.getMinutes();
 	const s = now.getSeconds();
 	const dayName = DAYS[now.getDay()];
 	const date = now.getDate();
 	const isPM = h >= 12;
-	const h12 = h % 12 || 12;
+	const hDisp = hour12 ? (h % 12 || 12) : h;
 
 	const pad = 6;
 	const lx = LCD_X + pad;
 	const rx = LCD_X + LCD_W - pad;
 
 	// Top row: AM/PM (system font), day (Digital-7), date (small bitmaps)
-	const pmText = isPM ? "PM" : "AM";
-	render.drawText(pmText, fontPM, LCD_ON, lx + 2, LCD_Y + 4);
+	if (hour12) {
+		const pmText = isPM ? "PM" : "AM";
+		render.drawText(pmText, fontPM, LCD_ON, lx + 2, LCD_Y + 4);
+	}
 
 	const letterGap = 3;
 	const charWidths = [];
@@ -93,11 +99,11 @@ function draw() {
 	// Main time: big bitmap sprites for HH:MM
 	const bw = 26, bh = 44;
 	const bgap = 4;          // gap between big digits (h1-h2, m1-m2)
-	const cgap = 3;          // gap on each side of the colon dot
-	const dotSize = 4;
+	const cgap = 2;          // gap on each side of the colon
 
-	const h1 = Math.floor(h12 / 10);
-	const h2 = h12 % 10;
+	const h1 = Math.floor(hDisp / 10);
+	const h2 = hDisp % 10;
+	const showH1 = !hour12 || h1 > 0;
 	const m1 = Math.floor(m / 10);
 	const m2 = m % 10;
 
@@ -105,26 +111,25 @@ function draw() {
 	const secStr = String(s).padStart(2, "0");
 	const secW = smallNumberWidth(secStr);
 
-	const h1w = h1 > 0 ? bw + bgap : 0;
-	// layout: [h1 bgap] h2 cgap dot cgap m1 bgap m2 bgap sec
-	const totalW = h1w + bw + cgap + dotSize + cgap + bw + bgap + bw + bgap + secW;
+	// layout: h1 bgap h2 cgap colon cgap m1 bgap m2 bgap sec
+	// Always reserve the h1 slot so digits never shift (like a real 7-seg display).
+	const totalW = bw + bgap + bw + cgap + colonW + cgap + bw + bgap + bw + bgap + secW;
 	let cx = CX - totalW / 2 + 2;
 	const ty = LCD_Y + 34;
 
-	// Hours
-	if (h1 > 0) {
+	// Hours — h1 slot is always reserved; only draw the digit when visible.
+	if (showH1) {
 		render.drawBitmap(bigDigits[h1], cx, ty);
-		cx += bw + bgap;
 	}
+	cx += bw + bgap;
 	render.drawBitmap(bigDigits[h2], cx, ty);
 	cx += bw + cgap;
 
-	// Colon dots at cx (width = dotSize)
+	// Colon glyph (DSEG14 Bold)
 	if (blinkOn) {
-		render.fillRectangle(LCD_ON, cx, ty + 12, dotSize, dotSize);
-		render.fillRectangle(LCD_ON, cx, ty + 28, dotSize, dotSize);
+		render.drawText(":", fontColon, LCD_ON, cx, ty + 8);
 	}
-	cx += dotSize + cgap;
+	cx += colonW + cgap;
 
 	// Minutes
 	render.drawBitmap(bigDigits[m1], cx, ty);
