@@ -1,13 +1,14 @@
 {
   "name": "pebble-digital-classic-round",
   "author": "dto",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "keywords": [
     "pebble-app"
   ],
   "private": true,
   "dependencies": {
-    "@moddable/pebbleproxy": "^0.1.8"
+    "@moddable/pebbleproxy": "^0.1.8",
+    "@rebble/clay": "^1.0.8"
   },
   "pebble": {
     "displayName": "Pebble Digital Classic Round",

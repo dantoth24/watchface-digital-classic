@@ -14,20 +14,17 @@ button { width: 100%; padding: 14px; font-size: 18px; margin-top: 24px; border: 
 <label><input type="checkbox" id="ps"> Power Save (hide seconds)</label>
 <button onclick="save()">Save</button>
 <script>
-var match = location.href.match(/[?&]return_to=([^&#]*)/);
-var returnTo = match ? decodeURIComponent(match[1]) : null;
-var hash = location.hash.substring(1);
-var init = hash ? JSON.parse(decodeURIComponent(hash)) : {};
-document.getElementById('ps').checked = !!init.powerSave;
-
+window.returnTo = "$$RETURN_TO$$";
+function getReturnTo() {
+  if (window.returnTo && window.returnTo !== "$$RETURN_TO$$") return window.returnTo;
+  var m = location.href.match(/[?&]return_to=([^&#]*)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
 function save() {
   var v = document.getElementById('ps').checked;
-  var data = encodeURIComponent(JSON.stringify({ powerSave: v }));
-  if (returnTo) {
-    location.href = returnTo + data;
-  } else {
-    location.href = 'pebblejs://close#' + data;
-  }
+  var d = encodeURIComponent(JSON.stringify({ powerSave: v }));
+  var rt = getReturnTo();
+  location.href = rt ? rt + d : 'pebblejs://close#' + d;
 }
 </script>
 </body>

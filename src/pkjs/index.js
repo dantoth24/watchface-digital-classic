@@ -1,4 +1,7 @@
 var moddableProxy = require("@moddable/pebbleproxy");
+var Clay = require('@rebble/clay');
+var clayConfig = require('./config');
+var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 
 function sendSetting() {
 	var ps = localStorage.getItem('powerSave') === 'true';
@@ -19,42 +22,30 @@ Pebble.addEventListener('ready', function () {
 Pebble.addEventListener('appmessage', function (e) {
 	if (moddableProxy.appMessageReceived(e))
 		return;
-	// Our app messages handled by watch-side Message
 });
 
 Pebble.addEventListener('showConfiguration', function () {
-	var ps = localStorage.getItem('powerSave') === 'true';
-	var state = encodeURIComponent(JSON.stringify({ powerSave: ps }));
-	var html = [
-		'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width">',
-		'<style>body{font-family:sans-serif;padding:20px;background:#2d2d2d;color:#fff}',
-		'label{display:flex;align-items:center;gap:12px;font-size:18px;padding:16px 0}',
-		'input[type=checkbox]{width:24px;height:24px}',
-		'button{width:100%;padding:14px;font-size:18px;margin-top:24px;border:none;border-radius:8px;background:#00a2ff;color:#fff}</style></head>',
-		'<body><h2>Pebble Digital Classic</h2>',
-		'<label><input type="checkbox" id="ps"> Power Save (hide seconds)</label>',
-		'<button onclick="save()">Save</button>',
-		'<script>',
-		'var m=location.href.match(/[?&]return_to=([^&#]*)/);',
-		'var returnTo=m?decodeURIComponent(m[1]):null;',
-		'var hash=location.hash.substring(1);',
-		'var init=hash?JSON.parse(decodeURIComponent(hash)):{};',
-		'document.getElementById("ps").checked=!!init.powerSave;',
-		'function save(){var v=document.getElementById("ps").checked;',
-		'var d=encodeURIComponent(JSON.stringify({powerSave:v}));',
-		'location.href=returnTo?returnTo+d:"pebblejs://close#"+d;}',
-		'</script></body></html>'
-	].join('');
-	Pebble.openURL('data:text/html,' + encodeURIComponent(html));
+	var url = clay.generateUrl();
+	// Fix dead clay.pebble.com S3 host — redirect emulator to working Rebble host
+	url = url.replace(
+		'http://clay.pebble.com.s3-website-us-west-2.amazonaws.com/#',
+		'https://coredevices.github.io/clay-emulator/emulator.html#'
+	);
+	Pebble.openURL(url);
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {
+	if (e && !e.response) return;
 	console.log('webviewclosed response: ' + e.response);
-	if (!e.response) return;
 	try {
-		var config = JSON.parse(decodeURIComponent(e.response));
-		localStorage.setItem('powerSave', String(!!config.powerSave));
-		var ps = !!config.powerSave;
+		var raw = e.response.match(/^\{/) ? e.response : decodeURIComponent(e.response);
+		var settings = JSON.parse(raw);
+		// Clay wraps values as {value: ...} — unwrap them
+		var ps = settings.powerSave;
+		if (ps && typeof ps === 'object') ps = ps.value;
+		ps = !!ps;
+		localStorage.setItem('powerSave', String(ps));
+		console.log('Sending powerSave=' + ps);
 		moddableProxy.sendAppMessage({ powerSave: ps ? 1 : 0 });
 	} catch (err) {
 		console.log('Config parse error: ' + err);
