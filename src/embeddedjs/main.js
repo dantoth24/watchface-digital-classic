@@ -1,4 +1,5 @@
 import Poco from "commodetto/Poco";
+import Message from "pebble/message";
 
 const render = new Poco(screen);
 const W = render.width, H = render.height;
@@ -33,6 +34,36 @@ const LCD_X = 44, LCD_Y = 90;
 const LCD_W = 172, LCD_H = 88;
 
 let blinkOn = true;
+let powerSave = false;
+
+try { powerSave = localStorage.getItem("powerSave") === "1"; } catch (e) {}
+
+const msg = new Message({
+	keys: ["powerSave"],
+	onReadable() {
+		try {
+			const data = this.read();
+			const ps = !!data.get("powerSave");
+			if (ps !== powerSave) {
+				localStorage.setItem("powerSave", ps ? "1" : "0");
+				setPowerSave(ps);
+			}
+		} catch (e) {}
+	}
+});
+
+function setPowerSave(ps) {
+	if (ps) {
+		watch.removeEventListener("secondchange", draw);
+		watch.addEventListener("minutechange", draw);
+	} else {
+		watch.removeEventListener("minutechange", draw);
+		watch.addEventListener("secondchange", draw);
+	}
+	powerSave = ps;
+	blinkOn = true;
+	draw();
+}
 
 function drawSmallNumber(numStr, x, y) {
 	// Draws a string of digits using small bitmap sprites, left-aligned
@@ -107,13 +138,15 @@ function draw() {
 	const m1 = Math.floor(m / 10);
 	const m2 = m % 10;
 
-	// Seconds string (small bitmaps)
+	// Seconds string (small bitmaps) — hidden in power save mode
+	const showSec = !powerSave;
 	const secStr = String(s).padStart(2, "0");
-	const secW = smallNumberWidth(secStr);
+	const secW = showSec ? smallNumberWidth(secStr) : 0;
 
-	// layout: h1 bgap h2 cgap colon cgap m1 bgap m2 bgap sec
+	// layout: h1 bgap h2 cgap colon cgap m1 bgap m2 [bgap sec]
 	// Always reserve the h1 slot so digits never shift (like a real 7-seg display).
-	const totalW = bw + bgap + bw + cgap + colonW + cgap + bw + bgap + bw + bgap + secW;
+	const secSlot = showSec ? bgap + secW : 0;
+	const totalW = bw + bgap + bw + cgap + colonW + cgap + bw + bgap + bw + secSlot;
 	let cx = CX - totalW / 2 + 2;
 	const ty = LCD_Y + 34;
 
@@ -125,8 +158,8 @@ function draw() {
 	render.drawBitmap(bigDigits[h2], cx, ty);
 	cx += bw + cgap;
 
-	// Colon glyph (DSEG14 Bold)
-	if (blinkOn) {
+	// Colon glyph — always on in power save, blinks otherwise
+	if (powerSave || blinkOn) {
 		render.drawText(":", fontColon, LCD_ON, cx, ty + 8);
 	}
 	cx += colonW + cgap;
@@ -135,10 +168,11 @@ function draw() {
 	render.drawBitmap(bigDigits[m1], cx, ty);
 	cx += bw + bgap;
 	render.drawBitmap(bigDigits[m2], cx, ty);
-	cx += bw + 4;
 
-	// Seconds (small bitmaps, bottom-aligned with big digits)
-	drawSmallNumber(secStr, cx, ty + bh - 22);
+	if (showSec) {
+		cx += bw + 4;
+		drawSmallNumber(secStr, cx, ty + bh - 22);
+	}
 
 	// Draw background on top — the LCD cutout in the image masks the rectangle edges
 	render.drawBitmap(bg, 0, 0);
@@ -147,5 +181,5 @@ function draw() {
 	blinkOn = !blinkOn;
 }
 
-watch.addEventListener("secondchange", draw);
+watch.addEventListener(powerSave ? "minutechange" : "secondchange", draw);
 draw();

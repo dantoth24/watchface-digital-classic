@@ -1,10 +1,14 @@
 {
   "name": "pebble-digital-classic-round",
   "author": "dto",
-  "version": "1.0.0",
-  "keywords": ["pebble-app"],
+  "version": "1.1.0",
+  "keywords": [
+    "pebble-app"
+  ],
   "private": true,
-  "dependencies": {},
+  "dependencies": {
+    "@moddable/pebbleproxy": "^0.1.8"
+  },
   "pebble": {
     "displayName": "Pebble Digital Classic Round",
     "uuid": "c299d259-c036-4ce9-b3e9-7671e50f563f",
@@ -18,34 +22,132 @@
       "watchface": true
     },
     "messageKeys": [
-      "dummy"
+      "powerSave"
     ],
     "resources": {
       "media": [
-        {"type": "bitmap", "name": "DIGIT_B_0", "file": "images/font_B_0.png"},
-        {"type": "bitmap", "name": "DIGIT_B_1", "file": "images/font_B_1.png"},
-        {"type": "bitmap", "name": "DIGIT_B_2", "file": "images/font_B_2.png"},
-        {"type": "bitmap", "name": "DIGIT_B_3", "file": "images/font_B_3.png"},
-        {"type": "bitmap", "name": "DIGIT_B_4", "file": "images/font_B_4.png"},
-        {"type": "bitmap", "name": "DIGIT_B_5", "file": "images/font_B_5.png"},
-        {"type": "bitmap", "name": "DIGIT_B_6", "file": "images/font_B_6.png"},
-        {"type": "bitmap", "name": "DIGIT_B_7", "file": "images/font_B_7.png"},
-        {"type": "bitmap", "name": "DIGIT_B_8", "file": "images/font_B_8.png"},
-        {"type": "bitmap", "name": "DIGIT_B_9", "file": "images/font_B_9.png"},
-        {"type": "bitmap", "name": "DIGIT_S_0", "file": "images/font_S_0.png"},
-        {"type": "bitmap", "name": "DIGIT_S_1", "file": "images/font_S_1.png"},
-        {"type": "bitmap", "name": "DIGIT_S_2", "file": "images/font_S_2.png"},
-        {"type": "bitmap", "name": "DIGIT_S_3", "file": "images/font_S_3.png"},
-        {"type": "bitmap", "name": "DIGIT_S_4", "file": "images/font_S_4.png"},
-        {"type": "bitmap", "name": "DIGIT_S_5", "file": "images/font_S_5.png"},
-        {"type": "bitmap", "name": "DIGIT_S_6", "file": "images/font_S_6.png"},
-        {"type": "bitmap", "name": "DIGIT_S_7", "file": "images/font_S_7.png"},
-        {"type": "bitmap", "name": "DIGIT_S_8", "file": "images/font_S_8.png"},
-        {"type": "bitmap", "name": "DIGIT_S_9", "file": "images/font_S_9.png"},
-        {"type": "bitmap", "name": "COLON", "file": "images/comma.png"},
-        {"type": "bitmap", "name": "BACKGROUND", "file": "images/background.png"},
-        {"type": "font", "name": "FONT_LCD_15", "file": "fonts/DSEG14Classic-Regular.ttf", "characterRegex": "[A-Z]"},
-        {"type": "font", "name": "FONT_LCD_44", "file": "fonts/DSEG14Classic-Regular.ttf", "characterRegex": "[:]"}
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_0",
+          "file": "images/font_B_0.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_1",
+          "file": "images/font_B_1.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_2",
+          "file": "images/font_B_2.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_3",
+          "file": "images/font_B_3.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_4",
+          "file": "images/font_B_4.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_5",
+          "file": "images/font_B_5.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_6",
+          "file": "images/font_B_6.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_7",
+          "file": "images/font_B_7.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_8",
+          "file": "images/font_B_8.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_B_9",
+          "file": "images/font_B_9.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_0",
+          "file": "images/font_S_0.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_1",
+          "file": "images/font_S_1.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_2",
+          "file": "images/font_S_2.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_3",
+          "file": "images/font_S_3.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_4",
+          "file": "images/font_S_4.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_5",
+          "file": "images/font_S_5.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_6",
+          "file": "images/font_S_6.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_7",
+          "file": "images/font_S_7.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_8",
+          "file": "images/font_S_8.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_S_9",
+          "file": "images/font_S_9.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "COLON",
+          "file": "images/comma.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "BACKGROUND",
+          "file": "images/background.png"
+        },
+        {
+          "type": "font",
+          "name": "FONT_LCD_15",
+          "file": "fonts/DSEG14Classic-Regular.ttf",
+          "characterRegex": "[A-Z]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_LCD_44",
+          "file": "fonts/DSEG14Classic-Regular.ttf",
+          "characterRegex": "[:]"
+        }
       ]
     }
   }
