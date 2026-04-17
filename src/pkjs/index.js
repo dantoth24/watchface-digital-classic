@@ -9,7 +9,7 @@ var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 //   3. add a Clay component to src/pkjs/config.js
 //   4. add to the watch-side registry with an onChange handler
 // Defaults; some are platform-dependent (set on ready once we know the watch).
-var defaults = { powerSave: false, altBackground: false };
+var defaults = { powerSave: false, altBackground: false, showBattery: true };
 
 function applyPlatformDefaults() {
 	var info = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();

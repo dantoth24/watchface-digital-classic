@@ -106,6 +106,7 @@ const DEFAULT_ALT_BG = !(W === 260 && H === 260);
 const settings = {
 	powerSave: { value: false, default: false, onChange: applyPowerSave },
 	altBackground: { value: DEFAULT_ALT_BG, default: DEFAULT_ALT_BG, onChange: () => { refreshLayout(); draw(); } },
+	showBattery: { value: true, default: true, onChange: () => draw() },
 };
 
 function loadSetting(key) {
@@ -249,12 +250,17 @@ function draw() {
 	const rx = LCD_X + LCD_W - LAYOUT.pad;
 
 	// Battery indicator (software-drawn, above AM/PM)
-	drawBattery(lx + LAYOUT.batteryX, LCD_Y + LAYOUT.batteryY);
+	if (settings.showBattery.value) {
+		drawBattery(lx + LAYOUT.batteryX, LCD_Y + LAYOUT.batteryY);
+	}
 
-	// Top row: AM/PM (system font) — positioned relative to the battery icon
+	// Top row: AM/PM (system font) — positioned below the battery icon when
+	// visible; otherwise takes over the battery's Y slot.
 	if (hour12) {
 		const pmText = isPM ? "PM" : "AM";
-		const ampmY = LCD_Y + LAYOUT.batteryY + LAYOUT.batteryH + LAYOUT.ampmGap;
+		const ampmY = settings.showBattery.value
+			? LCD_Y + LAYOUT.batteryY + LAYOUT.batteryH + LAYOUT.ampmGap
+			: LCD_Y + LAYOUT.batteryY + LAYOUT.ampmGap;
 		render.drawText(pmText, fontPM, LCD_ON, lx + LAYOUT.ampmX, ampmY);
 	}
 

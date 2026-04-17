@@ -16,6 +16,13 @@ module.exports = [
         "label": "Alternate Dial",
         "description": "Use the alternate background design.",
         "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "showBattery",
+        "label": "Show Battery",
+        "description": "Display a battery level indicator above AM/PM.",
+        "defaultValue": true
       }
     ]
   },

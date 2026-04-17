@@ -25,7 +25,8 @@
     },
     "messageKeys": [
       "powerSave",
-      "altBackground"
+      "altBackground",
+      "showBattery"
     ],
     "resources": {
       "media": [
