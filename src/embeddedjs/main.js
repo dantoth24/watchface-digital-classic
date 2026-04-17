@@ -3,11 +3,10 @@ import Message from "pebble/message";
 
 const render = new Poco(screen);
 const W = render.width, H = render.height;
-const CX = W / 2, CY = H / 2;
+const CX = W / 2;
 
-const LCD_BG   = render.makeColor(0xaa, 0xaa, 0xaa);
-const LCD_ON   = render.makeColor(  0,   0,   0);
-const LCD_OFF  = render.makeColor(185, 195, 180);
+const LCD_BG = render.makeColor(0xaa, 0xaa, 0xaa);
+const LCD_ON = render.makeColor(0, 0, 0);
 
 const fontPM  = new render.Font("Gothic-Bold", 18);
 // Digital-7 mono for day names (resource ID 23)
@@ -34,33 +33,51 @@ const LCD_X = 44, LCD_Y = 90;
 const LCD_W = 172, LCD_H = 88;
 
 let blinkOn = true;
-let powerSave = false;
 
-try { powerSave = localStorage.getItem("powerSave") === "1"; } catch (e) {}
+// Settings registry — to add a new boolean setting:
+//   1. add an entry here with a default and optional onChange side effect
+//   2. add its key to package.json messageKeys
+//   3. add a Clay component to src/pkjs/config.js
+const settings = {
+	powerSave: { value: false, default: false, onChange: applyPowerSave },
+};
+
+function loadSetting(key) {
+	try {
+		const v = localStorage.getItem(key);
+		if (v !== null) settings[key].value = v === "1";
+		else settings[key].value = settings[key].default;
+	} catch (e) {
+		settings[key].value = settings[key].default;
+	}
+}
+
+function saveSetting(key, value) {
+	try { localStorage.setItem(key, value ? "1" : "0"); } catch (e) {}
+}
+
+for (const key in settings) loadSetting(key);
 
 const msg = new Message({
-	keys: ["powerSave"],
+	keys: Object.keys(settings),
 	onReadable() {
 		try {
 			const data = this.read();
-			const ps = !!data.get("powerSave");
-			if (ps !== powerSave) {
-				localStorage.setItem("powerSave", ps ? "1" : "0");
-				setPowerSave(ps);
+			for (const key in settings) {
+				if (!data.has(key)) continue;
+				const next = !!data.get(key);
+				if (next === settings[key].value) continue;
+				settings[key].value = next;
+				saveSetting(key, next);
+				settings[key].onChange(next);
 			}
 		} catch (e) {}
 	}
 });
 
-function setPowerSave(ps) {
-	if (ps) {
-		watch.removeEventListener("secondchange", draw);
-		watch.addEventListener("minutechange", draw);
-	} else {
-		watch.removeEventListener("minutechange", draw);
-		watch.addEventListener("secondchange", draw);
-	}
-	powerSave = ps;
+function applyPowerSave(ps) {
+	watch.removeEventListener(ps ? "secondchange" : "minutechange", draw);
+	watch.addEventListener(ps ? "minutechange" : "secondchange", draw);
 	blinkOn = true;
 	draw();
 }
@@ -139,7 +156,7 @@ function draw() {
 	const m2 = m % 10;
 
 	// Seconds string (small bitmaps) — hidden in power save mode
-	const showSec = !powerSave;
+	const showSec = !settings.powerSave.value;
 	const secStr = String(s).padStart(2, "0");
 	const secW = showSec ? smallNumberWidth(secStr) : 0;
 
@@ -159,7 +176,7 @@ function draw() {
 	cx += bw + cgap;
 
 	// Colon glyph — always on in power save, blinks otherwise
-	if (powerSave || blinkOn) {
+	if (settings.powerSave.value || blinkOn) {
 		render.drawText(":", fontColon, LCD_ON, cx, ty + 8);
 	}
 	cx += colonW + cgap;
@@ -181,5 +198,5 @@ function draw() {
 	blinkOn = !blinkOn;
 }
 
-watch.addEventListener(powerSave ? "minutechange" : "secondchange", draw);
+watch.addEventListener(settings.powerSave.value ? "minutechange" : "secondchange", draw);
 draw();
