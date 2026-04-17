@@ -40,10 +40,21 @@ function sendSettings() {
 	moddableProxy.sendAppMessage(payload);
 }
 
+// Seed Clay's stored settings with our platform-aware defaults when the user
+// hasn't saved any yet, so the config page pre-populates toggles correctly
+// on first open (e.g. emery's Alternate Dial shows as enabled by default).
+function seedClaySettings() {
+	if (localStorage.getItem('clay-settings') !== null) return;
+	var seed = {};
+	keys.forEach(function (k) { seed[k] = defaults[k]; });
+	localStorage.setItem('clay-settings', JSON.stringify(seed));
+}
+
 Pebble.addEventListener('ready', function () {
 	console.log('pkjs ready');
 	moddableProxy.readyReceived();
 	applyPlatformDefaults();
+	seedClaySettings();
 	sendSettings();
 });
 

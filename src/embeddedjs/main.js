@@ -142,21 +142,19 @@ const msg = new Message({
 	}
 });
 
-function applyPowerSave(ps) {
-	watch.removeEventListener(ps ? "secondchange" : "minutechange", draw);
-	watch.addEventListener(ps ? "minutechange" : "secondchange", draw);
-	blinkOn = true;
-	draw();
-}
-
 // Battery sensor — onSample triggers a redraw on state change.
 let batteryPercent = 100;
 let batteryCharging = false;
+let chargeAnimStep = 0;
+
 const battery = new Battery({
 	onSample() {
 		const s = this.sample();
+		const wasCharging = batteryCharging;
 		batteryPercent = s.percent;
 		batteryCharging = s.charging;
+		if (!batteryCharging) chargeAnimStep = 0;
+		if (batteryCharging !== wasCharging) updateTickListener();
 		draw();
 	}
 });
@@ -166,6 +164,30 @@ try {
 	batteryPercent = s0.percent;
 	batteryCharging = s0.charging;
 } catch (e) {}
+
+// Tick handler — advances per-second animation, then redraws.
+function onTick() {
+	if (batteryCharging) chargeAnimStep++;
+	draw();
+}
+
+// Swap tick cadence based on both power save and charging state.
+// Charging forces per-second ticks so the bar-fill animation runs.
+let currentTickEvent = null;
+function updateTickListener() {
+	const useSecond = batteryCharging || !settings.powerSave.value;
+	const next = useSecond ? "secondchange" : "minutechange";
+	if (next === currentTickEvent) return;
+	if (currentTickEvent) watch.removeEventListener(currentTickEvent, onTick);
+	watch.addEventListener(next, onTick);
+	currentTickEvent = next;
+}
+
+function applyPowerSave(_ps) {
+	updateTickListener();
+	blinkOn = true;
+	draw();
+}
 
 // Small numerals rendered from DSEG7 Mini Bold
 const SMALL_GAP = 1;
@@ -191,7 +213,14 @@ function drawBattery(x, y) {
 	render.fillRectangle(LCD_ON, x, y, 1, h);
 	render.fillRectangle(LCD_ON, x + w - 1, y, 1, h);
 	// fill N vertical bars based on percentage
-	const filled = Math.round((batteryPercent / 100) * n);
+	const baseBars = Math.round((batteryPercent / 100) * n);
+	// While charging, animate only the UNFILLED portion: cycle from baseBars
+	// up to n, then reset back to baseBars. The static portion stays solid.
+	let filled = baseBars;
+	if (batteryCharging && baseBars < n) {
+		const cycleLen = n - baseBars + 1;
+		filled = baseBars + (chargeAnimStep % cycleLen);
+	}
 	const innerH = h - 2;
 	for (let i = 0; i < filled; i++) {
 		const bx = x + 1 + pad + i * (barW + 1);
@@ -299,5 +328,5 @@ function draw() {
 	blinkOn = !blinkOn;
 }
 
-watch.addEventListener(settings.powerSave.value ? "minutechange" : "secondchange", draw);
+updateTickListener();
 draw();
