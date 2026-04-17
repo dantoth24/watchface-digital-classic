@@ -1,5 +1,6 @@
 import Poco from "commodetto/Poco";
 import Message from "pebble/message";
+import Battery from "embedded:sensor/Battery";
 
 const render = new Poco(screen);
 const W = render.width, H = render.height;
@@ -43,7 +44,14 @@ const LCD_W = 172, LCD_H = 88;
 const LAYOUT_BASE = {
 	pad: 6,           // horizontal padding inside the LCD
 	bgOverflow: 16,   // how far the LCD background bleeds outside LCD_W/LCD_H (masked by dial cutout)
-	ampmY: 4,         // AM/PM top-left, offset from LCD_Y
+	batteryX: 3,      // battery icon left, offset from lx (LCD_X + pad)
+	batteryY: 6,      // battery icon top, offset from LCD_Y
+	batteryH: 8,      // battery icon height
+	batteryBars: 4,   // number of bars
+	batteryBarW: 2,   // width of each bar (total icon width is auto-computed)
+	batteryPad: 1,    // gap between outline and first/last bar
+	ampmX: 2,          // AM/PM left, offset from lx (LCD_X + pad)
+	ampmGap: -1,       // vertical gap between battery bottom and AM/PM top
 	dayY: 10,         // day-of-week baseline, offset from LCD_Y
 	dateY: 10,        // date (top of glyph), offset from LCD_Y
 	dateDX: 0,        // date X shift (positive moves right of default right-align)
@@ -60,6 +68,10 @@ const LAYOUT_BASE = {
 // === Alt layout overrides (rectangular dial — Pebble Time 2 with alt background) ===
 // Only properties listed here override LAYOUT_BASE; everything else is inherited.
 const LAYOUT_ALT = {
+	batteryX: -7,      // battery icon left, offset from lx (LCD_X + pad)
+	batteryY: 3,      // battery icon top, offset from LCD_Y
+	ampmX: -8,
+	timeY: 39,        // top of big HH:MM sprites, offset from LCD_Y
 	dayY: 7,          // day moves up to fit alt header spacing
 	dateY: 7,         // date moves up to match
 	dateDX: 6,        // date shifts right (alt has more room there)
@@ -137,6 +149,24 @@ function applyPowerSave(ps) {
 	draw();
 }
 
+// Battery sensor — onSample triggers a redraw on state change.
+let batteryPercent = 100;
+let batteryCharging = false;
+const battery = new Battery({
+	onSample() {
+		const s = this.sample();
+		batteryPercent = s.percent;
+		batteryCharging = s.charging;
+		draw();
+	}
+});
+// Prime the initial read so the first draw has real values.
+try {
+	const s0 = battery.sample();
+	batteryPercent = s0.percent;
+	batteryCharging = s0.charging;
+} catch (e) {}
+
 // Small numerals rendered from DSEG7 Mini Bold
 const SMALL_GAP = 1;
 
@@ -147,6 +177,26 @@ function drawSmallNumber(numStr, x, y) {
 
 function smallNumberWidth(numStr) {
 	return render.getTextWidth(numStr, fontSmall);
+}
+
+// Battery icon: outlined box with N vertical bars filled by percentage.
+// Total width is computed from bar count, bar width, and padding for perfectly
+// even spacing: 2 (outline) + 2*pad + n*barW + (n-1) gaps of 1px.
+function drawBattery(x, y) {
+	const { batteryH: h, batteryBars: n, batteryBarW: barW, batteryPad: pad } = LAYOUT;
+	const w = 2 + pad * 2 + n * barW + (n - 1);
+	// outline via four 1px fills
+	render.fillRectangle(LCD_ON, x, y, w, 1);
+	render.fillRectangle(LCD_ON, x, y + h - 1, w, 1);
+	render.fillRectangle(LCD_ON, x, y, 1, h);
+	render.fillRectangle(LCD_ON, x + w - 1, y, 1, h);
+	// fill N vertical bars based on percentage
+	const filled = Math.round((batteryPercent / 100) * n);
+	const innerH = h - 2;
+	for (let i = 0; i < filled; i++) {
+		const bx = x + 1 + pad + i * (barW + 1);
+		render.fillRectangle(LCD_ON, bx, y + 1, barW, innerH);
+	}
 }
 
 function draw() {
@@ -169,10 +219,14 @@ function draw() {
 	const lx = LCD_X + LAYOUT.pad;
 	const rx = LCD_X + LCD_W - LAYOUT.pad;
 
-	// Top row: AM/PM (system font), day (Digital-7), date (small bitmaps)
+	// Battery indicator (software-drawn, above AM/PM)
+	drawBattery(lx + LAYOUT.batteryX, LCD_Y + LAYOUT.batteryY);
+
+	// Top row: AM/PM (system font) — positioned relative to the battery icon
 	if (hour12) {
 		const pmText = isPM ? "PM" : "AM";
-		render.drawText(pmText, fontPM, LCD_ON, lx + 2, LCD_Y + LAYOUT.ampmY);
+		const ampmY = LCD_Y + LAYOUT.batteryY + LAYOUT.batteryH + LAYOUT.ampmGap;
+		render.drawText(pmText, fontPM, LCD_ON, lx + LAYOUT.ampmX, ampmY);
 	}
 
 	const charWidths = [];
