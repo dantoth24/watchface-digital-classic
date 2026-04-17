@@ -8,6 +8,22 @@ module.exports = [
     "items": [
       {
         "type": "heading",
+        "defaultValue": "Appearance"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "altBackground",
+        "label": "Alternate Dial",
+        "description": "Use the alternate background design.",
+        "defaultValue": false
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
         "defaultValue": "Power"
       },
       {

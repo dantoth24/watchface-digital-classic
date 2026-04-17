@@ -8,7 +8,15 @@ var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 //   2. add it to package.json messageKeys
 //   3. add a Clay component to src/pkjs/config.js
 //   4. add to the watch-side registry with an onChange handler
-var defaults = { powerSave: false };
+// Defaults; some are platform-dependent (set on ready once we know the watch).
+var defaults = { powerSave: false, altBackground: false };
+
+function applyPlatformDefaults() {
+	var info = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
+	var platform = info && info.platform;
+	// Rectangular Pebbles (e.g. emery) default to the cropped alt dial.
+	defaults.altBackground = platform !== 'gabbro' && platform !== 'chalk';
+}
 var keys = Object.keys(defaults);
 
 function loadSettings() {
@@ -35,6 +43,7 @@ function sendSettings() {
 Pebble.addEventListener('ready', function () {
 	console.log('pkjs ready');
 	moddableProxy.readyReceived();
+	applyPlatformDefaults();
 	sendSettings();
 });
 
