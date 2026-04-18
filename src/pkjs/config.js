@@ -23,6 +23,17 @@ module.exports = [
         "label": "Show Battery",
         "description": "Display a battery level indicator above AM/PM.",
         "defaultValue": true
+      },
+      {
+        "type": "select",
+        "messageKey": "dateFormat",
+        "label": "Date Format",
+        "defaultValue": "DD",
+        "options": [
+          { "label": "Day only (16)", "value": "DD" },
+          { "label": "Month-Day (04-16)", "value": "MM-DD" },
+          { "label": "Day-Month (16-04)", "value": "DD-MM" }
+        ]
       }
     ]
   },

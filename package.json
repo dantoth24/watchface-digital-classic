@@ -26,7 +26,8 @@
     "messageKeys": [
       "powerSave",
       "altBackground",
-      "showBattery"
+      "showBattery",
+      "dateFormat"
     ],
     "resources": {
       "media": [
@@ -100,6 +101,12 @@
         {
           "type": "font",
           "name": "FONT_LCD_25",
+          "file": "fonts/DSEG7ClassicMini-Bold.ttf",
+          "characterRegex": "[0-9]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_DATE_18",
           "file": "fonts/DSEG7ClassicMini-Bold.ttf",
           "characterRegex": "[0-9]"
         },

@@ -9,7 +9,13 @@ var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 //   3. add a Clay component to src/pkjs/config.js
 //   4. add to the watch-side registry with an onChange handler
 // Defaults; some are platform-dependent (set on ready once we know the watch).
-var defaults = { powerSave: false, altBackground: false, showBattery: true };
+// Booleans get stored as "0"/"1" and sent as 0/1. String values pass through.
+var defaults = {
+	powerSave: false,
+	altBackground: false,
+	showBattery: true,
+	dateFormat: "DD"
+};
 
 function applyPlatformDefaults() {
 	var info = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
@@ -19,23 +25,32 @@ function applyPlatformDefaults() {
 }
 var keys = Object.keys(defaults);
 
+function isString(k) { return typeof defaults[k] === 'string'; }
+
 function loadSettings() {
 	var out = {};
 	keys.forEach(function (k) {
 		var v = localStorage.getItem(k);
-		out[k] = v === null ? defaults[k] : v === '1';
+		if (v === null) out[k] = defaults[k];
+		else if (isString(k)) out[k] = v;
+		else out[k] = v === '1';
 	});
 	return out;
 }
 
 function saveSettings(s) {
-	keys.forEach(function (k) { localStorage.setItem(k, s[k] ? '1' : '0'); });
+	keys.forEach(function (k) {
+		var v = isString(k) ? s[k] : (s[k] ? '1' : '0');
+		localStorage.setItem(k, v);
+	});
 }
 
 function sendSettings() {
 	var s = loadSettings();
 	var payload = {};
-	keys.forEach(function (k) { payload[k] = s[k] ? 1 : 0; });
+	keys.forEach(function (k) {
+		payload[k] = isString(k) ? s[k] : (s[k] ? 1 : 0);
+	});
 	console.log('Sending settings: ' + JSON.stringify(payload));
 	moddableProxy.sendAppMessage(payload);
 }
@@ -91,7 +106,8 @@ Pebble.addEventListener('webviewclosed', function (e) {
 		// Apply only known keys in our registry.
 		var next = loadSettings();
 		keys.forEach(function (k) {
-			if (k in unwrapped) next[k] = !!unwrapped[k];
+			if (!(k in unwrapped)) return;
+			next[k] = isString(k) ? String(unwrapped[k]) : !!unwrapped[k];
 		});
 		saveSettings(next);
 		sendSettings();

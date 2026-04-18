@@ -10,17 +10,19 @@ const LCD_BG = render.makeColor(0xaa, 0xaa, 0xaa);
 const LCD_ON = render.makeColor(0, 0, 0);
 
 const fontPM  = new render.Font("Gothic-Bold", 18);
-// Background bitmaps (resource ID 11 = main, 15 = alt). Toggle picks between them.
+// Background bitmaps (resource ID 11 = main, 16 = alt). Toggle picks between them.
 const bgMain = new Poco.PebbleBitmap(11);
-const bgAlt = new Poco.PebbleBitmap(15);
+const bgAlt = new Poco.PebbleBitmap(16);
 // DSEG14 Mini Bold for day names (resource ID 12)
 const fontD7  = new render.Font(12);
 // DSEG14 Mini Bold colon for HH:MM (resource ID 13)
 const fontColon = new render.Font(13);
 const colonW = render.getTextWidth(":", fontColon);
-// DSEG7 Mini Bold for small numerals (seconds + date) (resource ID 14)
+// DSEG7 Mini Bold for small numerals — seconds + DD date (resource ID 14)
 const fontSmall = new render.Font(14);
 const smallDigitW = render.getTextWidth("8", fontSmall);
+// DSEG7 Mini Bold, smaller — used when the date is MM-DD / DD-MM (resource ID 15)
+const fontDate = new render.Font(15);
 
 // Bitmap digit sprites (resource IDs 1-10)
 const bigDigits = [];
@@ -55,6 +57,7 @@ const LAYOUT_BASE = {
 	dayY: 10,         // day-of-week baseline, offset from LCD_Y
 	dateY: 10,        // date (top of glyph), offset from LCD_Y
 	dateDX: 0,        // date X shift (positive moves right of default right-align)
+	dayDateGap: 8,    // horizontal gap between day-of-week right edge and date left edge
 	timeY: 35,        // top of big HH:MM sprites, offset from LCD_Y
 	colonDY: 8,       // colon offset down from timeY
 	secDY: 22,        // seconds offset down from timeY (bh=44, so 26 ≈ bottom-aligned)
@@ -107,20 +110,26 @@ const settings = {
 	powerSave: { value: false, default: false, onChange: applyPowerSave },
 	altBackground: { value: DEFAULT_ALT_BG, default: DEFAULT_ALT_BG, onChange: () => { refreshLayout(); draw(); } },
 	showBattery: { value: true, default: true, onChange: () => draw() },
+	dateFormat: { value: "DD", default: "DD", onChange: () => draw() },
 };
 
+function isStringSetting(key) { return typeof settings[key].default === "string"; }
+
 function loadSetting(key) {
+	const s = settings[key];
 	try {
 		const v = localStorage.getItem(key);
-		if (v !== null) settings[key].value = v === "1";
-		else settings[key].value = settings[key].default;
+		if (v === null) s.value = s.default;
+		else if (isStringSetting(key)) s.value = v;
+		else s.value = v === "1";
 	} catch (e) {
-		settings[key].value = settings[key].default;
+		s.value = s.default;
 	}
 }
 
 function saveSetting(key, value) {
-	try { localStorage.setItem(key, value ? "1" : "0"); } catch (e) {}
+	const v = isStringSetting(key) ? String(value) : (value ? "1" : "0");
+	try { localStorage.setItem(key, v); } catch (e) {}
 }
 
 for (const key in settings) loadSetting(key);
@@ -133,7 +142,8 @@ const msg = new Message({
 			const data = this.read();
 			for (const key in settings) {
 				if (!data.has(key)) continue;
-				const next = !!data.get(key);
+				const raw = data.get(key);
+				const next = isStringSetting(key) ? String(raw) : !!raw;
 				if (next === settings[key].value) continue;
 				settings[key].value = next;
 				saveSetting(key, next);
@@ -193,13 +203,14 @@ function applyPowerSave(_ps) {
 // Small numerals rendered from DSEG7 Mini Bold
 const SMALL_GAP = 1;
 
-function drawSmallNumber(numStr, x, y) {
-	render.drawText(numStr, fontSmall, LCD_ON, x, y);
-	return x + smallNumberWidth(numStr);
+function drawSmallNumber(numStr, x, y, font) {
+	const f = font || fontSmall;
+	render.drawText(numStr, f, LCD_ON, x, y);
+	return x + render.getTextWidth(numStr, f);
 }
 
-function smallNumberWidth(numStr) {
-	return render.getTextWidth(numStr, fontSmall);
+function smallNumberWidth(numStr, font) {
+	return render.getTextWidth(numStr, font || fontSmall);
 }
 
 // Battery icon: outlined box with N vertical bars filled by percentage.
@@ -264,6 +275,57 @@ function draw() {
 		render.drawText(pmText, fontPM, LCD_ON, lx + LAYOUT.ampmX, ampmY);
 	}
 
+	// Date: format depends on mode.
+	//   DD    → no leading zeros
+	//   MM-DD → month plain, day zero-padded
+	//   DD-MM → both zero-padded
+	const fmt = settings.dateFormat.value;
+	const rawDay = now.getDate();
+	const rawMonth = now.getMonth() + 1;
+	let dd, mm;
+	if (fmt === "MM-DD") {
+		dd = String(rawDay).padStart(2, "0");
+		mm = String(rawMonth);
+	} else if (fmt === "DD-MM") {
+		dd = String(rawDay).padStart(2, "0");
+		mm = String(rawMonth).padStart(2, "0");
+	} else { // "DD"
+		dd = String(rawDay);
+	}
+
+	// Compute date geometry first so the day-of-week can anchor to it.
+	// Multi-part dates use the smaller fontDate so they fit comfortably.
+	const dateY = LCD_Y + LAYOUT.dateY;
+	const sepPadL = 2, sepPadR = 2, sepLen = 3;
+	const dateFont = (fmt === "MM-DD" || fmt === "DD-MM") ? fontDate : fontSmall;
+	// Actual width of the rendered date right now.
+	let dateW, dateLeftX;
+	if (fmt === "MM-DD" || fmt === "DD-MM") {
+		const left = fmt === "MM-DD" ? mm : dd;
+		const right = fmt === "MM-DD" ? dd : mm;
+		const leftW = smallNumberWidth(left, dateFont);
+		const rightW = smallNumberWidth(right, dateFont);
+		dateW = leftW + sepPadL + sepLen + sepPadR + rightW;
+		dateLeftX = rx - dateW + LAYOUT.dateDX;
+	} else {
+		dateW = smallNumberWidth(dd);
+		dateLeftX = rx - dateW + LAYOUT.dateDX;
+	}
+	// Max possible date width for the current format, used to anchor the day
+	// of week so it doesn't jitter when the month changes from 2 → 1 digit.
+	let dayAnchorLeftX;
+	if (fmt === "MM-DD" || fmt === "DD-MM") {
+		const maxPartW = smallNumberWidth("00", dateFont);
+		const maxDateW = maxPartW + sepPadL + sepLen + sepPadR + maxPartW;
+		dayAnchorLeftX = rx - maxDateW + LAYOUT.dateDX;
+	} else {
+		const maxDateW = smallNumberWidth("00");
+		dayAnchorLeftX = rx - maxDateW + LAYOUT.dateDX;
+	}
+
+	// Day of week: centered by default. If it would collide with the date
+	// (less than dayDateGap between day's right edge and date's left edge),
+	// slide it left just enough to preserve that minimum gap.
 	const charWidths = [];
 	let dayW = 0;
 	for (let i = 0; i < dayName.length; i++) {
@@ -272,15 +334,27 @@ function draw() {
 		dayW += cw;
 	}
 	dayW += LAYOUT.letterGap * (dayName.length - 1);
-	let dx = CX - dayW / 2;
+	const maxDx = dayAnchorLeftX - LAYOUT.dayDateGap - dayW;
+	let dx = Math.min(CX - dayW / 2, maxDx);
 	for (let i = 0; i < dayName.length; i++) {
 		render.drawText(dayName[i], fontD7, LCD_ON, dx, LCD_Y + LAYOUT.dayY);
 		dx += charWidths[i] + LAYOUT.letterGap;
 	}
 
-	const dateStr = String(date).padStart(2, "0");
-	const dateW = smallNumberWidth(dateStr);
-	drawSmallNumber(dateStr, rx - dateW + LAYOUT.dateDX, LCD_Y + LAYOUT.dateY);
+	// Now actually render the date.
+	if (fmt === "MM-DD" || fmt === "DD-MM") {
+		const left = fmt === "MM-DD" ? mm : dd;
+		const right = fmt === "MM-DD" ? dd : mm;
+		const leftW = smallNumberWidth(left, dateFont);
+		let x = dateLeftX;
+		drawSmallNumber(left, x, dateY, dateFont);
+		x += leftW + sepPadL;
+		render.fillRectangle(LCD_ON, x, dateY + 7, sepLen, 2);
+		x += sepLen + sepPadR;
+		drawSmallNumber(right, x, dateY, dateFont);
+	} else {
+		drawSmallNumber(dd, dateLeftX, dateY);
+	}
 
 	// Main time: big bitmap sprites for HH:MM
 	const { bw, bh, bgap, cgap } = LAYOUT;
