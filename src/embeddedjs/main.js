@@ -10,9 +10,18 @@ const LCD_BG = render.makeColor(0xaa, 0xaa, 0xaa);
 const LCD_ON = render.makeColor(0, 0, 0);
 
 const fontPM  = new render.Font("Gothic-Bold", 18);
-// Background bitmaps (resource ID 11 = main, 16 = alt). Toggle picks between them.
-const bgMain = new Poco.PebbleBitmap(11);
-const bgAlt = new Poco.PebbleBitmap(16);
+// Background bitmap (resource ID 11 = main, 16 = alt). Only the active one is
+// kept decoded — holding both puts the app heap near its emery limit (~122KB
+// total; both-resident peaked at ~101KB used, see FIRM-2725 startup crashes).
+let bg = null;
+let bgIsAlt = null;
+function ensureBackground() {
+	const wantAlt = settings.altBackground.value;
+	if (wantAlt === bgIsAlt) return;
+	bg = null; // release the old bitmap before decoding the new one
+	bg = new Poco.PebbleBitmap(wantAlt ? 16 : 11);
+	bgIsAlt = wantAlt;
+}
 // DSEG14 Mini Bold for day names (resource ID 12)
 const fontD7  = new render.Font(12);
 // DSEG14 Mini Bold colon for HH:MM (resource ID 13)
@@ -108,7 +117,7 @@ const DEFAULT_ALT_BG = !(W === 260 && H === 260);
 
 const settings = {
 	powerSave: { value: false, default: false, onChange: applyPowerSave },
-	altBackground: { value: DEFAULT_ALT_BG, default: DEFAULT_ALT_BG, onChange: () => { refreshLayout(); draw(); } },
+	altBackground: { value: DEFAULT_ALT_BG, default: DEFAULT_ALT_BG, onChange: () => { refreshLayout(); ensureBackground(); draw(); } },
 	showBattery: { value: true, default: true, onChange: () => draw() },
 	dateFormat: { value: "DD", default: "DD", onChange: () => draw() },
 };
@@ -134,6 +143,7 @@ function saveSetting(key, value) {
 
 for (const key in settings) loadSetting(key);
 refreshLayout();
+ensureBackground();
 
 const msg = new Message({
 	keys: Object.keys(settings),
@@ -160,13 +170,15 @@ let chargeAnimStep = 0;
 
 const battery = new Battery({
 	onSample() {
-		const s = this.sample();
-		const wasCharging = batteryCharging;
-		batteryPercent = s.percent;
-		batteryCharging = s.charging;
-		if (!batteryCharging) chargeAnimStep = 0;
-		if (batteryCharging !== wasCharging) updateTickListener();
-		draw();
+		try {
+			const s = this.sample();
+			const wasCharging = batteryCharging;
+			batteryPercent = s.percent;
+			batteryCharging = s.charging;
+			if (!batteryCharging) chargeAnimStep = 0;
+			if (batteryCharging !== wasCharging) updateTickListener();
+			draw();
+		} catch (e) {}
 	}
 });
 // Prime the initial read so the first draw has real values.
@@ -402,7 +414,7 @@ function draw() {
 	}
 
 	// Draw background on top — the LCD cutout in the image masks the rectangle edges
-	render.drawBitmap(settings.altBackground.value ? bgAlt : bgMain, BG_OFFSET_X, BG_OFFSET_Y);
+	render.drawBitmap(bg, BG_OFFSET_X, BG_OFFSET_Y);
 
 	render.end();
 	blinkOn = !blinkOn;
