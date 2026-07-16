@@ -44,6 +44,13 @@ const fontColon = new render.Font(13);
 // HH:MM block against the bitmap digits. The digits are sprites, so only the
 // colon moves — the reported "colon in the wrong place".
 const COLON_W = 9;
+// The round build (PBL_ROUND, i.e. Round 2) draws this glyph 8px higher than the
+// rectangular build (PBL_RECT, Time 2) for the same drawText y. Measured on both
+// emulators at firmware 4.17.0 with byte-identical font resources, and it tracks
+// the platform, not the dial: forcing the alt layout onto Round 2 still lands the
+// colon 8px high. The digits are bitmaps and unaffected, so only the colon drifts.
+// Compensate so the dots sit between the segments on both.
+const COLON_DY_FIX = (W === 260 && H === 260) ? 8 : 0;
 // DSEG7 Mini Bold for small numerals — seconds + DD date (resource ID 14)
 const fontSmall = new render.Font(14);
 // DSEG7 Mini Bold, smaller — used when the date is MM-DD / DD-MM (resource ID 15)
@@ -421,7 +428,7 @@ function draw() {
 
 	// Colon glyph — always on in power save, blinks otherwise
 	if (settings.powerSave.value || blinkOn) {
-		render.drawText(":", fontColon, LCD_ON, cx, ty + LAYOUT.colonDY);
+		render.drawText(":", fontColon, LCD_ON, cx, ty + LAYOUT.colonDY + COLON_DY_FIX);
 	}
 	cx += COLON_W + cgap;
 
