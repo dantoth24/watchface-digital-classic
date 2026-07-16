@@ -10,26 +10,42 @@ const LCD_BG = render.makeColor(0xaa, 0xaa, 0xaa);
 const LCD_ON = render.makeColor(0, 0, 0);
 
 const fontPM  = new render.Font("Gothic-Bold", 18);
-// Background bitmap (resource ID 11 = main, 16 = alt). Only the active one is
-// kept decoded — holding both puts the app heap near its emery limit (~122KB
-// total; both-resident peaked at ~101KB used, see FIRM-2725 startup crashes).
+// Background bitmap (resource ID 11 = main, 16 = alt). Only the active dial is
+// kept decoded: each 260x260 4-bit background costs ~33.8KB of the ~122KB app
+// heap, and a PebbleBitmap is released only when XS garbage-collects it (via the
+// Bitmap destructor -> gbitmap_destroy). There is no explicit free, and an
+// app-heap allocation failure applies no GC pressure to XS, so the outgoing
+// bitmap may still be resident when the incoming one is decoded.
 let bg = null;
 let bgIsAlt = null;
 function ensureBackground() {
 	const wantAlt = settings.altBackground.value;
-	if (wantAlt === bgIsAlt) return;
-	bg = null; // release the old bitmap before decoding the new one
-	bg = new Poco.PebbleBitmap(wantAlt ? 16 : 11);
-	bgIsAlt = wantAlt;
+	if (bg && wantAlt === bgIsAlt) return;
+	bg = null; // drop the strong ref first so the old bitmap becomes collectable
+	try {
+		bg = new Poco.PebbleBitmap(wantAlt ? 16 : 11);
+		bgIsAlt = wantAlt;
+	} catch (e) {
+		// Not enough heap to decode right now (the outgoing bitmap likely hasn't
+		// been collected yet). Leave bg null and let draw() retry on the next
+		// tick, by which point a GC may have freed it.
+		bgIsAlt = null;
+	}
 }
 // DSEG14 Mini Bold for day names (resource ID 12)
 const fontD7  = new render.Font(12);
 // DSEG14 Mini Bold colon for HH:MM (resource ID 13)
 const fontColon = new render.Font(13);
-const colonW = render.getTextWidth(":", fontColon);
+// Advance width of ':' in FONT_LCD_44, taken from the built font resource
+// (glyph U+003A: width 5, left_offset 2, horiz_advance 9). Hardcoded rather
+// than measured with getTextWidth: measuring at module load ran Poco before the
+// first render, and if the glyph read falls back to the system font the
+// firmware silently returns that font's advance instead, which shifts the whole
+// HH:MM block against the bitmap digits. The digits are sprites, so only the
+// colon moves — the reported "colon in the wrong place".
+const COLON_W = 9;
 // DSEG7 Mini Bold for small numerals — seconds + DD date (resource ID 14)
 const fontSmall = new render.Font(14);
-const smallDigitW = render.getTextWidth("8", fontSmall);
 // DSEG7 Mini Bold, smaller — used when the date is MM-DD / DD-MM (resource ID 15)
 const fontDate = new render.Font(15);
 
@@ -253,6 +269,12 @@ function drawBattery(x, y) {
 }
 
 function draw() {
+	// The dial masks the LCD rectangle, so there is nothing sensible to show
+	// without it. If a previous decode failed, retry here: by now the outgoing
+	// bitmap has probably been collected.
+	if (!bg) ensureBackground();
+	if (!bg) return;
+
 	render.begin();
 	const now = DEBUG_TIME || new Date();
 
@@ -385,7 +407,7 @@ function draw() {
 	// layout: h1 bgap h2 cgap colon cgap m1 bgap m2 [secGap sec]
 	// Always reserve the h1 slot so digits never shift (like a real 7-seg display).
 	const secSlot = showSec ? LAYOUT.secGap + secW : 0;
-	const totalW = bw + bgap + bw + cgap + colonW + cgap + bw + bgap + bw + secSlot;
+	const totalW = bw + bgap + bw + cgap + COLON_W + cgap + bw + bgap + bw + secSlot;
 	let cx = CX - totalW / 2 + 2;
 	const ty = LCD_Y + LAYOUT.timeY;
 
@@ -401,7 +423,7 @@ function draw() {
 	if (settings.powerSave.value || blinkOn) {
 		render.drawText(":", fontColon, LCD_ON, cx, ty + LAYOUT.colonDY);
 	}
-	cx += colonW + cgap;
+	cx += COLON_W + cgap;
 
 	// Minutes
 	render.drawBitmap(bigDigits[m1], cx, ty);
