@@ -12,25 +12,70 @@ const LCD_ON = render.makeColor(0, 0, 0);
 const fontPM  = new render.Font("Gothic-Bold", 18);
 // Background bitmap (resource ID 11 = main, 16 = alt). Only the active dial is
 // kept decoded: each 260x260 4-bit background costs ~33.8KB of the ~122KB app
-// heap, and a PebbleBitmap is released only when XS garbage-collects it (via the
-// Bitmap destructor -> gbitmap_destroy). There is no explicit free, and an
-// app-heap allocation failure applies no GC pressure to XS, so the outgoing
-// bitmap may still be resident when the incoming one is decoded.
+// heap. A failed app-heap allocation is FATAL on real firmware — Moddable apps
+// run privileged, so applib_zalloc failure croaks the process instead of
+// returning NULL (trigger_oom_fault kills the app on FW >=4.20, reboots the
+// watch on older). The swap below must therefore guarantee the outgoing
+// bitmap's memory is returned to the heap BEFORE the incoming decode.
+//
+// Releasing it takes three cooperating steps, each load-bearing:
+//  1. UNPIN. Poco.PebbleBitmap's cache calls `new WeakRef(bitmap)`, which adds
+//     the bitmap to the spec's kept-objects list — a GC root. This port only
+//     clears that list inside fxRunPromiseJobs (after each job); this app
+//     otherwise never runs promise jobs, so without the promise hop below the
+//     pin is PERMANENT and no GC can ever free any dial (measured: 106,328B
+//     high-water, both dials resident forever).
+//  2. COLLECT. There is no gc() in Alloy and no explicit free on PebbleBitmap
+//     (release happens only when XS sweeps it: destructor -> gbitmap_destroy).
+//     XS runs a compacting collect-and-retry when its fixed chunk heap cannot
+//     satisfy an allocation, so transient allocations that cumulatively exceed
+//     the machine's chunk capacity (< 32KB) force a full collection without
+//     ever reaching the fatal memory-full abort (each round's buffer is
+//     garbage by the next round, so the retry always succeeds).
+//  3. DECODE, reusing the freed hole.
+// The two-stage promise chain orders 1 before 2: jobs queued during a promise
+// job run in a LATER fxRunPromiseJobs invocation, and the kept list is cleared
+// when the first stage's job finishes — so stage two runs with the old bitmap
+// unpinned. Between toggle and stage two (a few ms) bg is null; draw() keeps
+// the previous frame and bgSwapPending stops it from decoding early, which
+// would recreate the double-residency peak this exists to prevent.
 let bg = null;
 let bgIsAlt = null;
-function ensureBackground() {
+let bgSwapPending = false;
+let bgSwapToken = 0;
+
+function forceGC() {
+	for (let i = 0; i < 16; i++) new ArrayBuffer(2048);
+}
+
+function decodeBackground() {
 	const wantAlt = settings.altBackground.value;
-	if (bg && wantAlt === bgIsAlt) return;
-	bg = null; // drop the strong ref first so the old bitmap becomes collectable
 	try {
 		bg = new Poco.PebbleBitmap(wantAlt ? 16 : 11);
 		bgIsAlt = wantAlt;
 	} catch (e) {
-		// Not enough heap to decode right now (the outgoing bitmap likely hasn't
-		// been collected yet). Leave bg null and let draw() retry on the next
-		// tick, by which point a GC may have freed it.
 		bgIsAlt = null;
 	}
+}
+
+function ensureBackground() {
+	if (bg && settings.altBackground.value === bgIsAlt) return;
+	if (!bg) {
+		// Nothing to release (startup, or a rare failed decode): decode now.
+		decodeBackground();
+		return;
+	}
+	bg = null;
+	bgIsAlt = null;
+	bgSwapPending = true;
+	const token = ++bgSwapToken;
+	Promise.resolve().then(() => {}).then(() => {
+		if (token !== bgSwapToken) return; // superseded by a newer toggle
+		bgSwapPending = false;
+		forceGC();
+		decodeBackground();
+		draw();
+	});
 }
 // DSEG14 Mini Bold for day names (resource ID 12)
 const fontD7  = new render.Font(12);
@@ -277,9 +322,10 @@ function drawBattery(x, y) {
 
 function draw() {
 	// The dial masks the LCD rectangle, so there is nothing sensible to show
-	// without it. If a previous decode failed, retry here: by now the outgoing
-	// bitmap has probably been collected.
-	if (!bg) ensureBackground();
+	// without it. While a swap is in flight (bgSwapPending) the pending promise
+	// finishes the job and redraws — decoding here instead would recreate the
+	// double-residency peak. Otherwise (a rare failed decode) retry now.
+	if (!bg && !bgSwapPending) decodeBackground();
 	if (!bg) return;
 
 	render.begin();
@@ -451,3 +497,4 @@ function draw() {
 
 updateTickListener();
 draw();
+
