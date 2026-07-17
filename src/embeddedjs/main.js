@@ -79,23 +79,35 @@ function ensureBackground() {
 }
 // DSEG14 Mini Bold for day names (resource ID 12)
 const fontD7  = new render.Font(12);
-// DSEG14 Mini Bold colon for HH:MM (resource ID 13)
-const fontColon = new render.Font(13);
-// Advance width of ':' in FONT_LCD_44, taken from the built font resource
-// (glyph U+003A: width 5, left_offset 2, horiz_advance 9). Hardcoded rather
-// than measured with getTextWidth: measuring at module load ran Poco before the
-// first render, and if the glyph read falls back to the system font the
-// firmware silently returns that font's advance instead, which shifts the whole
-// HH:MM block against the bitmap digits. The digits are sprites, so only the
-// colon moves — the reported "colon in the wrong place".
+// The HH:MM colon is drawn with fillRectangle, not a font. Font glyphs go
+// through the firmware's text_resources cache, where a single transient
+// resource-read failure gets cached as "missing character" permanently
+// (prv_get_glyph_metadata_from_spi caches resource_offset 0 so it "doesn't
+// waste time looking again"), after which the renderer silently substitutes
+// the system font's colon until the watchface restarts. Our steady glyph
+// working set fits inside the 30-entry line cache, so the poisoned entry is
+// never evicted. Flash reads never fail in QEMU, which is why this only
+// reproduces on real watches. Rectangles bypass fonts, caches, and flash
+// entirely — and render identically on round and rect builds, so the old
+// PBL_ROUND drawText offset compensation is gone too.
+//
+// Layout advance for the colon slot (was FONT_LCD_44 ':' horiz_advance; that
+// resource still ships, unused, to keep resource IDs stable).
 const COLON_W = 9;
-// The round build (PBL_ROUND, i.e. Round 2) draws this glyph 8px higher than the
-// rectangular build (PBL_RECT, Time 2) for the same drawText y. Measured on both
-// emulators at firmware 4.17.0 with byte-identical font resources, and it tracks
-// the platform, not the dial: forcing the alt layout onto Round 2 still lands the
-// colon 8px high. The digits are bitmaps and unaffected, so only the colon drifts.
-// Compensate so the dots sit between the segments on both.
-const COLON_DY_FIX = (W === 260 && H === 260) ? 8 : 0;
+
+// Two 5x5 clipped-corner dots, shapes and offsets taken from the decoded
+// FONT_LCD_44 glyph: ink spans x+2..x+6 of the 9px slot, rows +11..+15 and
+// +29..+33 below the digit top (drawText y was ty+colonDY, ink at +3).
+function drawColon(slotX, digitTopY) {
+	const x = slotX + 2;
+	const top = digitTopY + LAYOUT.colonDY + 3;
+	for (let d = 0; d < 2; d++) {
+		const y = top + d * 18;
+		render.fillRectangle(LCD_ON, x + 1, y, 3, 1);
+		render.fillRectangle(LCD_ON, x, y + 1, 5, 3);
+		render.fillRectangle(LCD_ON, x + 1, y + 4, 3, 1);
+	}
+}
 // DSEG7 Mini Bold for small numerals — seconds + DD date (resource ID 14)
 const fontSmall = new render.Font(14);
 // DSEG7 Mini Bold, smaller — used when the date is MM-DD / DD-MM (resource ID 15)
@@ -474,7 +486,7 @@ function draw() {
 
 	// Colon glyph — always on in power save, blinks otherwise
 	if (settings.powerSave.value || blinkOn) {
-		render.drawText(":", fontColon, LCD_ON, cx, ty + LAYOUT.colonDY + COLON_DY_FIX);
+		drawColon(cx, ty);
 	}
 	cx += COLON_W + cgap;
 
