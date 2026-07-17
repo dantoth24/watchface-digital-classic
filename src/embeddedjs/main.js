@@ -108,10 +108,51 @@ function drawColon(slotX, digitTopY) {
 		render.fillRectangle(LCD_ON, x + 1, y + 4, 3, 1);
 	}
 }
-// DSEG7 Mini Bold for small numerals — seconds + DD date (resource ID 14)
-const fontSmall = new render.Font(14);
-// DSEG7 Mini Bold, smaller — used when the date is MM-DD / DD-MM (resource ID 15)
-const fontDate = new render.Font(15);
+// Seconds and date digits are drawn with fillRectangle, not fonts. On round
+// builds the SECOND custom font an app loads renders every glyph as the
+// wildcard box, drawn high enough that the dial mask clips it (verified by
+// permuting load order on the gabbro emulator: the victim followed load
+// position #2 exactly — it was FONT_LCD_44 through 1.4.4, which is what users
+// reported as the broken colon, and became FONT_LCD_25 in 1.4.5 when the
+// colon stopped loading its font, which is what users reported as the broken
+// date and seconds). Emery is unaffected. Dropping to fills leaves the day
+// font as the only custom font — load position #1, which was never the
+// victim in any permutation — and removes the date/seconds from the
+// firmware's glyph-lookup pipeline entirely, like the colon before them.
+//
+// The rect lists are pixel-exact decompositions of the DSEG7 digit glyphs
+// extracted from the built font resources (FONT_LCD_25 for seconds + DD
+// date, FONT_DATE_18 for MM-DD/DD-MM parts). Each glyph is a string of
+// 4-char rect records (x, y, w, h, each charCode-48); glyph left/top
+// offsets are folded into the coordinates. adv is the mono advance; dy is
+// the drawText box offset (1 - cap_offset) so callers keep drawText's y
+// semantics. Regenerate by decoding build/<plat>/resources/fonts/*.reso
+// (FontMetaDataV3, largest pickle BINBYTES payload) if the dial art or
+// fonts ever change.
+const SEG25 = { adv: 20, dy: -4, rects: [
+	'50;151:132116281A2112331@3212445?43629312:21@:212;11A;112=11A=112>21@>212?31??372@452E313F116F81AF115G:15H;1',
+	'A211@321?436@:21A;11A=11@>21??37AF11',
+	'50;151:16281A211@321?436@:215;:1A;114<<12=115=:12>212?312@452E313F116F815G:15H;1',
+	'50;151:16281A211@321?436@:215;:1A;114<<15=:1A=11@>21??376F81AF115G:15H;1',
+	'3211A2112331@3212445?43629312:21@:212;115;:1A;114<<15=:1A=11@>21??37AF11',
+	'50;151:1321162812331244529312:212;115;:14<<15=:1A=11@>21??376F81AF115G:15H;1',
+	'50;151:1321162812331244529312:212;115;:14<<12=115=:1A=112>21@>212?31??372@452E313F116F81AF115G:15H;1',
+	'50;151:132116281A2112331@3212445?43629312:21@:212;11A;11A=11@>21??37AF11',
+	'50;151:132116281A2112331@3212445?43629312:21@:212;115;:1A;114<<12=115=:1A=112>21@>212?31??372@452E313F116F81AF115G:15H;1',
+	'50;151:132116281A2112331@3212445?43629312:21@:212;115;:1A;114<<15=:1A=11@>21??376F81AF115G:15H;1'
+] };
+const SEG18 = { adv: 15, dy: -2, rects: [
+	'309121114171<1112225;2252711<7112:11<:112;25;;252@114@71<@113A91',
+	'<111;225<711<:11;;25<@11',
+	'30914171<111;225<71148722:112;252@114@713A91',
+	'30914171<111;225<7114872<:11;;254@71<@113A91',
+	'2111<1112225;2252711<7114872<:11;;25<@11',
+	'309121114171222527114872<:11;;254@71<@113A91',
+	'3091211141712225271148722:11<:112;25;;252@114@71<@113A91',
+	'309121114171<1112225;2252711<711<:11;;25<@11',
+	'309121114171<1112225;2252711<71148722:11<:112;25;;252@114@71<@113A91',
+	'309121114171<1112225;2252711<7114872<:11;;254@71<@113A91'
+] };
 
 // Bitmap digit sprites (resource IDs 1-10)
 const bigDigits = [];
@@ -295,14 +336,23 @@ function applyPowerSave(_ps) {
 // Small numerals rendered from DSEG7 Mini Bold
 const SMALL_GAP = 1;
 
-function drawSmallNumber(numStr, x, y, font) {
-	const f = font || fontSmall;
-	render.drawText(numStr, f, LCD_ON, x, y);
-	return x + render.getTextWidth(numStr, f);
+function drawSmallNumber(numStr, x, y, seg) {
+	const s = seg || SEG25;
+	const base = y + s.dy;
+	for (let i = 0; i < numStr.length; i++) {
+		const gx = x + i * s.adv;
+		const r = s.rects[numStr.charCodeAt(i) - 48];
+		for (let k = 0; k < r.length; k += 4) {
+			render.fillRectangle(LCD_ON,
+				gx + r.charCodeAt(k) - 48, base + r.charCodeAt(k + 1) - 48,
+				r.charCodeAt(k + 2) - 48, r.charCodeAt(k + 3) - 48);
+		}
+	}
+	return x + numStr.length * s.adv;
 }
 
-function smallNumberWidth(numStr, font) {
-	return render.getTextWidth(numStr, font || fontSmall);
+function smallNumberWidth(numStr, seg) {
+	return numStr.length * (seg || SEG25).adv;
 }
 
 // Battery icon: outlined box with N vertical bars filled by percentage.
@@ -393,10 +443,10 @@ function draw() {
 	}
 
 	// Compute date geometry first so the day-of-week can anchor to it.
-	// Multi-part dates use the smaller fontDate so they fit comfortably.
+	// Multi-part dates use the smaller 18px digits so they fit comfortably.
 	const dateY = LCD_Y + LAYOUT.dateY;
 	const sepPadL = 2, sepPadR = 2, sepLen = 3;
-	const dateFont = (fmt === "MM-DD" || fmt === "DD-MM") ? fontDate : fontSmall;
+	const dateFont = (fmt === "MM-DD" || fmt === "DD-MM") ? SEG18 : SEG25;
 	// Actual width of the rendered date right now.
 	let dateW, dateLeftX;
 	if (fmt === "MM-DD" || fmt === "DD-MM") {
